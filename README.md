@@ -8,12 +8,11 @@ incident/response workflow with full audit logging.
 
 It does not send any wireless attack traffic (no deauthentication, no packet
 injection, no jamming). When you confirm an AP as rogue, the tool logs the
-decision and your justification, and calls an empty `execute_authorized_response()`
-hook you can wire to **your own already-authorized** response (e.g. disabling a
-switch port through your network controller's API). Keeping the active response
-separate, manual, and logged is what makes this safe to run outside a fully
-isolated lab, and it is also simply good practice — real enterprise WIDS
-products work the same way.
+decision and your justification, then records an audit-only simulated
+deauthentication response. No wireless frames are transmitted. Keeping the
+active response separate, manual, and logged is what makes this safe to run
+outside a fully isolated lab, and it is also simply good practice — real
+enterprise WIDS products work the same way.
 
 ## Requirements
 
@@ -48,11 +47,10 @@ and incident workflow without hardware.
 - Username: `admin`
 - Password: `admin123`
 
-Change this immediately for anything beyond a local demo — call
-`db.change_password("admin", "new_password")` once from a Python shell, or
-add a "Change Password" menu item (the `Database.change_password` method
-already exists; it's just not wired to a GUI button yet — a good first
-extension exercise).
+Change this immediately for anything beyond a local demo using the **User
+Profile** tab. You can update the username, display name, email, phone, and
+password. Passwords are stored as salted PBKDF2 hashes and are never saved as
+readable plaintext.
 
 ## Using the tool
 
@@ -63,15 +61,51 @@ extension exercise).
    or everything will look "unknown."
 3. **Live Monitor tab** — every AP seen on air, color-coded green
    (low/unknown), yellow (suspicious, score 31–50), red (high risk, score
-   >50), per the scoring table from the project proposal.
+   >50), per the scoring table from the project proposal. The Scan Control tab
+   only starts/stops capture; open Live Monitor to select an AP.
 4. **Incidents tab** — any AP that crosses 31 points gets an incident.
    Select it to see the reasons, then either:
    - **Mark False Positive / Whitelist** — requires a typed justification,
      adds the BSSID to the whitelist so it stops alerting.
    - **Confirm Rogue AP** — requires a typed justification, logs it as
-     confirmed, and calls the (empty) authorized-response hook.
+     confirmed, and records an audit-only simulated deauthentication response.
+     No wireless frames are transmitted.
+   - After confirmation, choose **Start Simulated Response** or **Skip
+     Response**. The report records the response start/end time and duration;
+     the simulation never transmits packets.
+   - During an active scan, the simulated response automatically ends when the
+     target BSSID has not been detected for 15 seconds. The GUI and Discord
+     alert report that the target is no longer visible and include the total
+     simulated response duration.
+   - An open or confirmed incident remains active for the same BSSID, so the
+     dashboard and background monitor do not create duplicate incidents or
+     duplicate Discord alerts while that incident is being handled.
+   - The incident detail shows the elapsed response time while it is running
+     and the final duration when the simulation ends. Select **Delete Incident**
+     to permanently remove an incident and its response history after
+     confirmation.
 5. **Reports tab** — export all incidents + status to CSV for your writeup
    or supervisor demo.
+6. **Discord Alerts tab** — paste an HTTPS Discord webhook URL, enable alerts,
+   save the settings, and use **Send Test Alert** to verify it. New incidents
+   are posted once with the SSID, BSSID, score, and detection reasons. The
+   webhook URL is stored locally in `airguard.db`; do not share that database.
+7. **User Profile tab** — update account information and change the password.
+   The current password is required before accepting a new password.
+
+## Background monitoring
+
+To keep monitoring without the GUI open, configure Discord alerts in the
+dashboard first, then start the headless monitor as root:
+
+```bash
+sudo ./venv/bin/python airguard_sentinel_gui.py --background \
+  --interface wlx90de80fae2c7
+```
+
+The process sends one Discord notification for each newly created incident.
+Open the regular dashboard separately to inspect the incident and use the
+authorized response workflow. Stop the background monitor with `Ctrl+C`.
 
 ## Testing it without a live attacker
 
